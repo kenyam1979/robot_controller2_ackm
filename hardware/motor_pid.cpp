@@ -1,3 +1,5 @@
+// This module is no longer used in the current controller implementation.
+
 #include "robot_controller2_ackm/motor_pid.hpp"
 
 namespace controller_tamiya_tt02 {

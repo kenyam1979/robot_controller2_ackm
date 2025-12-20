@@ -36,17 +36,16 @@ hardware_interface::CallbackReturn CarlikeBotSystemHardware::on_init(
   }
 
   node_ = std::make_shared<rclcpp::Node>("carlikebot_hardware");
-  velocity_publisher_ = node_->create_publisher<std_msgs::msg::Float32>(
-      "debug__wheel_velocity", 10);
-  command_velocity_publisher_ = node_->create_publisher<std_msgs::msg::Float32>(
-      "debug__wheel_cmd_velocity", 10);
-  motor_pid_mv_publisher_ = node_->create_publisher<std_msgs::msg::Float32>(
-      "debug__motor_pid_mv", 10);
-
   logger_ = std::make_shared<rclcpp::Logger>(
       rclcpp::get_logger("controller_manager.resource_manager.hardware_"
                          "component.system.CarlikeBot"));
   clock_ = std::make_shared<rclcpp::Clock>(rclcpp::Clock());
+
+  // Publishers for debugging
+  velocity_publisher_ = node_->create_publisher<std_msgs::msg::Float32>(
+      "debug__wheel_velocity", 10);
+  command_velocity_publisher_ = node_->create_publisher<std_msgs::msg::Float32>(
+      "debug__wheel_cmd_velocity", 10);
 
   // Check if the number of joints is correct based on the mode of operation
   if (info_.joints.size() != 2) {
@@ -146,17 +145,7 @@ hardware_interface::CallbackReturn CarlikeBotSystemHardware::on_init(
     }
   }
 
-  // // BEGIN: This part here is for exemplary purposes - Please do not copy to
-  // your production code
-  hw_start_sec_ = std::stod(
-      info_.hardware_parameters["example_param_hw_start_duration_sec"]);
-  hw_stop_sec_ = std::stod(
-      info_.hardware_parameters["example_param_hw_stop_duration_sec"]);
-  // // END: This part here is for exemplary purposes - Please do not copy to
-  // your production code
-
   hw_interfaces_["steering"] = Joint("virtual_front_wheel_joint");
-
   hw_interfaces_["traction"] = Joint("virtual_rear_wheel_joint");
 
   return hardware_interface::CallbackReturn::SUCCESS;
@@ -223,11 +212,6 @@ hardware_interface::CallbackReturn CarlikeBotSystemHardware::on_activate(
     const rclcpp_lifecycle::State& /*previous_state*/) {
   RCLCPP_INFO(get_logger(), "Activating ...please wait...");
 
-  for (auto i = 0; i < hw_start_sec_; i++) {
-    rclcpp::sleep_for(std::chrono::seconds(1));
-    RCLCPP_INFO(get_logger(), "%.1f seconds left...", hw_start_sec_ - i);
-  }
-
   for (auto& joint : hw_interfaces_) {
     joint.second.state.position = 0.0;
 
@@ -241,17 +225,14 @@ hardware_interface::CallbackReturn CarlikeBotSystemHardware::on_activate(
     }
   }
 
-  // Activation of the servo motors
+  // Activation of drivers
   drive_motor_.initialize(0, 0x40, (char*)"/dev/i2c-1");
   steering_motor_.initialize(1, 0x40, (char*)"/dev/i2c-1");
-  drive_motor_.stopMotor();
-
-  steering_motor_.setNeutral();
-
   photo_encoder_.initialize(PhotoEncoderSetting::GPIO_CHIP,
                             PhotoEncoderSetting::ENC_PIN);
 
-  motor_pid_.initialize();
+  drive_motor_.stopMotor();
+  steering_motor_.setNeutral();
 
   RCLCPP_INFO(get_logger(), "Successfully activated!");
 
@@ -263,20 +244,11 @@ hardware_interface::CallbackReturn CarlikeBotSystemHardware::on_activate(
 //
 hardware_interface::CallbackReturn CarlikeBotSystemHardware::on_deactivate(
     const rclcpp_lifecycle::State& /*previous_state*/) {
-  // BEGIN: This part here is for exemplary purposes - Please do not copy to
-  // your production code
   RCLCPP_INFO(get_logger(), "Deactivating ...please wait...");
-
-  for (auto i = 0; i < hw_stop_sec_; i++) {
-    rclcpp::sleep_for(std::chrono::seconds(1));
-    RCLCPP_INFO(get_logger(), "%.1f seconds left...", hw_stop_sec_ - i);
-  }
 
   drive_motor_.stopMotor();
   steering_motor_.setNeutral();
 
-  // END: This part here is for exemplary purposes - Please do not copy to your
-  // production code
   RCLCPP_INFO(get_logger(), "Successfully deactivated!");
 
   return hardware_interface::CallbackReturn::SUCCESS;
@@ -288,26 +260,16 @@ hardware_interface::CallbackReturn CarlikeBotSystemHardware::on_deactivate(
 //
 hardware_interface::return_type CarlikeBotSystemHardware::read(
     const rclcpp::Time& /*time*/, const rclcpp::Duration& period) {
-  // BEGIN: This part here is for exemplary purposes - Please do not copy to
-  // your production code
-
+  // Read state values from hardware drivers
   hw_interfaces_["steering"].state.position = steering_motor_.getAngle();
-  // hw_interfaces_["traction"].state.velocity =
-  // drive_motor_.getAngularVelocity();
   hw_interfaces_["traction"].state.velocity =
       photo_encoder_.getAngularVelocity(period.seconds());
-
-  // hw_interfaces_["steering"].state.position =
-  //     hw_interfaces_["steering"].command.position;
-
-  // hw_interfaces_["traction"].state.velocity =
-  //     hw_interfaces_["traction"].command.velocity;
   hw_interfaces_["traction"].state.position +=
       hw_interfaces_["traction"].state.velocity * period.seconds();
 
+  // Logging on standard output
   std::stringstream ss;
   ss << "Reading states:";
-
   ss << std::fixed << std::setprecision(2) << std::endl
      << "\t"
      << "position: " << hw_interfaces_["steering"].state.position
@@ -320,16 +282,12 @@ hardware_interface::return_type CarlikeBotSystemHardware::read(
      << "\t"
      << "velocity: " << hw_interfaces_["traction"].state.velocity
      << " for joint '" << hw_interfaces_["traction"].joint_name.c_str() << "'";
-
   RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 500, "%s", ss.str().c_str());
 
-  // END: This part here is for exemplary purposes - Please do not copy to your
-  // production code
-
+  // Publish velocities for debugging
   auto velocity_msg = std_msgs::msg::Float32();
   velocity_msg.data = hw_interfaces_["traction"].state.velocity;
   velocity_publisher_->publish(velocity_msg);
-
   velocity_msg.data = hw_interfaces_["traction"].command.velocity;
   command_velocity_publisher_->publish(velocity_msg);
 
@@ -342,22 +300,13 @@ hardware_interface::return_type CarlikeBotSystemHardware::read(
 //
 hardware_interface::return_type CarlikeBotSystemHardware::write(
     const rclcpp::Time& /*time*/, const rclcpp::Duration& period) {
-  // BEGIN: This part here is for exemplary purposes - Please do not copy to
-  // your production code
-
+  // set commands to hardware drivers
   steering_motor_.setAngle(hw_interfaces_["steering"].command.position);
+  drive_motor_.setAngularVelocity(hw_interfaces_["traction"].command.velocity);
 
-  int mv = motor_pid_.calculateManipulatingVariable(
-      hw_interfaces_["traction"].command.velocity,
-      hw_interfaces_["traction"].state.velocity, period.seconds());
-
-  // drive_motor_.setManipulatingVariable(mv);
-  // drive_motor_.setAngularVelocity(hw_interfaces_["traction"].command.velocity);
-  drive_motor_.setAngularVelocity((float)mv);
-
+  // Logging on standard output
   std::stringstream ss;
   ss << "Writing commands:";
-
   ss << std::fixed << std::setprecision(2) << std::endl
      << "\t"
      << "position: " << hw_interfaces_["steering"].command.position
@@ -366,14 +315,7 @@ hardware_interface::return_type CarlikeBotSystemHardware::write(
      << "\t"
      << "velocity: " << hw_interfaces_["traction"].command.velocity
      << " for joint '" << hw_interfaces_["traction"].joint_name.c_str() << "'";
-
   RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 500, "%s", ss.str().c_str());
-  // END: This part here is for exemplary purposes - Please do not copy to your
-  // production code
-
-  auto mv_msg = std_msgs::msg::Float32();
-  mv_msg.data = (float)mv;
-  motor_pid_mv_publisher_->publish(mv_msg);
 
   return hardware_interface::return_type::OK;
 }

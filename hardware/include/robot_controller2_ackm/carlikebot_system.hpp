@@ -40,6 +40,7 @@
 #include "std_msgs/msg/float32.hpp"
 
 namespace controller_tamiya_tt02 {
+
 struct JointValue {
   double position{0.0};
   double velocity{0.0};
@@ -59,6 +60,11 @@ struct Joint {
   JointValue command;
 };
 
+// This class implements a hardware interface for a car-like robot based on
+// Tamiya TT02 platform hardware drivers.
+// - DriveMotor: to control the wheel velocity
+// - SteeringMotor: to control the steering angle
+// - PhotoEncoder: to measure wheel velocity
 class CarlikeBotSystemHardware : public hardware_interface::SystemInterface {
  public:
   RCLCPP_SHARED_PTR_DEFINITIONS(CarlikeBotSystemHardware);
@@ -78,47 +84,36 @@ class CarlikeBotSystemHardware : public hardware_interface::SystemInterface {
   hardware_interface::CallbackReturn on_deactivate(
       const rclcpp_lifecycle::State& previous_state) override;
 
+  // This function is called in the control loop to read the current state.
   hardware_interface::return_type read(const rclcpp::Time& time,
                                        const rclcpp::Duration& period) override;
 
+  // This function is called in the control loop to write the command.
   hardware_interface::return_type write(
       const rclcpp::Time& time, const rclcpp::Duration& period) override;
 
-  /// Get the logger of the SystemInterface.
-  /**
-   * \return logger of the SystemInterface.
-   */
+  // This is an utility function to get the logger of the SystemInterface.
   rclcpp::Logger get_logger() const { return *logger_; }
 
-  /// Get the clock of the SystemInterface.
-  /**
-   * \return clock of the SystemInterface.
-   */
+  // This is an utility function to get the clock of the SystemInterface.
   rclcpp::Clock::SharedPtr get_clock() const { return clock_; }
 
  private:
+  // Hardware drivers
   DriveMotor drive_motor_;
-  // Motor drive_motor_;
   SteeringMotor steering_motor_;
   PhotoEncoder photo_encoder_;
-  MotorPID motor_pid_;
-
-  // Parameters for the CarlikeBot simulation
-  double hw_start_sec_;
-  double hw_stop_sec_;
 
   // Objects for logging
   std::shared_ptr<rclcpp::Logger> logger_;
   rclcpp::Clock::SharedPtr clock_;
 
+  // Publishers for debugging
   rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr velocity_publisher_;
-  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr
-      command_velocity_publisher_;
-  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr motor_pid_mv_publisher_;
+  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr command_velocity_publisher_;
   rclcpp::Node::SharedPtr node_;
 
-  // std::vector<std::tuple<std::string, double, double>>
-  //   hw_interfaces_;  // name of joint, state, command
+  // Hardware interfaces
   std::map<std::string, Joint> hw_interfaces_;
 };
 

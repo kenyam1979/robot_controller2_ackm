@@ -1,3 +1,5 @@
+// This module is no longer used in the current controller implementation.
+
 #ifndef ROBOT_CONTROLLER2_ACKM__MOTOR_PID_HPP_
 #define ROBOT_CONTROLLER2_ACKM__MOTOR_PID_HPP
 
@@ -17,8 +19,8 @@ class MotorPID {
  private:
   // PID parameters
   // TODO: Tune these parameters
-  const double kKp = 1.0;
-  const double kKi = 1.0;
+  const double kKp = 1.2;
+  const double kKi = 0.8;
   const double kKd = 0.05;
   const double kMvCoef = 1.0;
 

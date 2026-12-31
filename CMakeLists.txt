@@ -9,20 +9,26 @@ endif()
 set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 # find dependencies
-set(THIS_PACKAGE_INCLUDE_DEPENDS
-  hardware_interface
-  pluginlib
-  rclcpp
-  rclcpp_lifecycle
-)
+# set(THIS_PACKAGE_INCLUDE_DEPENDS
+#   hardware_interface
+#   pluginlib
+#   rclcpp
+#   rclcpp_lifecycle
+# )
 
 # find dependencies
-find_package(backward_ros REQUIRED)
 find_package(ament_cmake REQUIRED)
 find_package(ament_cmake_gtest REQUIRED)
-foreach(Dependency IN ITEMS ${THIS_PACKAGE_INCLUDE_DEPENDS})
-  find_package(${Dependency} REQUIRED)
-endforeach()
+find_package(backward_ros REQUIRED)
+
+find_package(hardware_interface REQUIRED)
+find_package(pluginlib REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(rclcpp_lifecycle REQUIRED)
+
+# foreach(Dependency IN ITEMS ${THIS_PACKAGE_INCLUDE_DEPENDS})
+#   find_package(${Dependency} REQUIRED)
+# endforeach()
 
 ## COMPILE
 add_library(
@@ -42,9 +48,17 @@ target_include_directories(robot_controller2_ackm PUBLIC
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/hardware/include>
   $<INSTALL_INTERFACE:include/robot_controller2_ackm>
 )
-ament_target_dependencies(
-  robot_controller2_ackm PUBLIC
-  ${THIS_PACKAGE_INCLUDE_DEPENDS}
+
+# ament_target_dependencies(
+#   robot_controller2_ackm PUBLIC
+#   ${THIS_PACKAGE_INCLUDE_DEPENDS}
+# )
+target_link_libraries(robot_controller2_ackm
+  PUBLIC
+  hardware_interface::hardware_interface
+  pluginlib::pluginlib
+  rclcpp::rclcpp
+  rclcpp_lifecycle::rclcpp_lifecycle
 )
 
 # lgpio library
